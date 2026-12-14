@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d4fe0">
+<title>MyRoute 3D v2.0</title>
+<!-- MyRoute 3D v2.0 — EXPERIMENTAL PROTOTYPE until road testing is complete. Test only as a passenger. -->
+<link rel="manifest" href="manifest.json">
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:Inter,'Noto Sans Malayalam',sans-serif;color:#1d2229;background:#e9ecf0}
+#map{position:absolute;inset:0}
+.card{background:rgba(255,255,255,.97);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+button{font:inherit;border:0;cursor:pointer}
+#top{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;z-index:3}
+#search{flex:1;display:flex;padding:4px}
+#q{flex:1;border:0;font:16px inherit;padding:10px;background:transparent;outline:none;font-family:inherit}
+#go{background:#1d4fe0;color:#fff;border-radius:10px;padding:0 14px;font-weight:700}
+#lang{background:#f2c14e;border-radius:12px;padding:0 12px;font-weight:700;min-width:64px}
+#results{position:absolute;top:calc(64px + env(safe-area-inset-top));left:10px;right:10px;z-index:4;max-height:45vh;overflow:auto;display:none}
+#results div{padding:12px 14px;border-bottom:1px solid #eee;font-size:14px}
+#guide{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:min(300px,calc(100% - 80px));z-index:3;display:none;overflow:hidden}
+.g1{display:flex;gap:10px;padding:10px 12px;align-items:center}
+#gArrow{font-size:40px;font-weight:700;width:44px;text-align:center}
+#gDist{font-size:26px;font-weight:700}
+#gText{font-size:13px;color:#333;line-height:1.35}
+#lanes{display:none;justify-content:space-around;background:#eef1f5;padding:6px 8px;font-size:22px;color:#9aa1ab;font-weight:700}
+#lanes .on{color:#1d4fe0}
+#gNext{padding:6px 12px;font-size:13px;color:#555;display:none}
+#side{position:absolute;right:10px;top:calc(80px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;z-index:3}
+#side button{width:46px;height:46px;font-weight:700;font-size:14px}
+#limit{position:absolute;left:10px;bottom:190px;width:62px;height:62px;border-radius:50%;background:#fff;border:6px solid #d62828;display:none;align-items:center;justify-content:center;font-size:22px;font-weight:700;z-index:3}
+#speed{position:absolute;left:10px;bottom:120px;background:#2b2f36;color:#fff;border-radius:12px;padding:6px 12px;z-index:3;display:none}
+#speed b{font-size:26px}#speed small{font-size:11px;opacity:.8;margin-left:4px}
+#speed.over{background:#d62828}
+#acc{font-size:11px;opacity:.85}#acc.weak{color:#ffb020;font-weight:700}
+#eta{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;padding:10px 14px;display:none;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+#eTime{font-size:22px;font-weight:700}
+#eInfo{font-size:13px;color:#444}
+#eta .btns{grid-row:1/3;grid-column:2;display:flex;gap:6px}
+#start{background:#1d4fe0;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700}
+#demo{background:#eef1f5;border-radius:10px;padding:10px 12px;font-weight:700}
+#end{background:#eef1f5;color:#d62828;border-radius:10px;padding:10px 14px;font-weight:700;display:none}
+#warn{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:8;background:#d62828;color:#fff;font-weight:700;font-size:14px;padding:10px 14px;border-radius:12px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#warn.amber{background:#e08a00}
+.warned #top,.warned #guide{margin-top:56px}.warned #side{margin-top:56px}.warned #results{margin-top:56px}
+#ver{position:absolute;right:10px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:2;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:3px 8px;border-radius:8px}
+.nav #ver{display:none}
+#toast{position:absolute;left:50%;top:45%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;padding:10px 16px;border-radius:10px;z-index:9;display:none;font-size:14px;text-align:center;max-width:85%}
+.maplibregl-ctrl-attrib{font-size:10px}
+.nav #top{display:none}.nav #guide{display:block}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <form id="search" class="card"><input id="q" autocomplete="off"><button id="go" type="submit">→</button></form>
+  <button id="lang" class="card">EN | മല</button>
+</div>
+<div id="results" class="card"></div>
+
+<div id="guide" class="card">
+  <div class="g1"><div id="gArrow">↑</div><div><div id="gDist"></div><div id="gText"></div></div></div>
+  <div id="lanes"></div>
+  <div id="gNext"></div>
+</div>
+
+<div id="side">
+  <button id="b3d" class="card">2D</button>
+  <button id="bme" class="card">◎</button>
+  <button id="bvoice" class="card">🔊</button>
+</div>
+
+<div id="limit"></div>
+<div id="speed"><b id="spd">0</b><small id="spdU"></small><div id="acc"></div></div>
+
+<div id="eta" class="card">
+  <div id="eTime"></div>
+  <div id="eInfo"></div>
+  <div class="btns"><button id="demo"></button><button id="start"></button><button id="end"></button></div>
+</div>
+<div id="ver">MyRoute 3D v2.0 · experimental</div>
+<div id="toast"></div>
+<div id="warn"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+/* =========================================================
+   CONFIG — the ONE line to change when the Valhalla server is ready.
+   Example: const VALHALLA_URL = "https://my-valhalla.example.com";
+   Default: the free public Valhalla server run by FOSSGIS (OpenStreetMap data,
+   whole UK; fair use, max 1 request per second — fine for personal use).
+   To use your own Essex server later, paste its https link here instead.
+   Set to "" to fall back to the public OSRM demo router.
+   ========================================================= */
+const VALHALLA_URL = "https://valhalla1.openstreetmap.de";
+
+/* ---------- text in both languages ---------- */
+const T={
+ en:{ph:"Where to?",start:"Start",demo:"Demo drive",end:"End",min:"min",arr:"arrive",kmh:"mph",then:"Then",
+   noRes:"No places found",noGps:"Location not available. Allow location, or try Demo drive.",routeErr:"Could not find a route",
+   down:"Navigation not available right now. Please try again later.",fallback:"Main route server busy – using backup server",gpsWeak:"Weak GPS",offline:"No internet – map and route updates are not available",srvDown:"Route server not reachable – re-routing is not available",offRoute:"You are off route. Internet connection required for re-routing.",saving:"Saving map along the route for offline use",saved:"Map along the route saved for offline use",resume:"Saved route restored – press Start to continue",keep:"Offline – continuing on the saved route",gpsPause:"GPS signal weak – instructions paused until it improves",
+   safety:"Safety: test only as a passenger. The driver must not look at the phone. Always follow real road signs.",
+   arrived:"You have arrived",reroute:"Recalculating route…",lang:"EN | മല",
+   depart:"Head",arrive:"Arrive at destination",straight:"Continue straight","slight right":"Keep slightly right","right":"Turn right","sharp right":"Turn sharp right",
+   "slight left":"Keep slightly left","left":"Turn left","sharp left":"Turn sharp left",uturn:"Make a U-turn",roundabout:"At the roundabout, take exit",merge:"Merge",fork:"Keep",ramp:"Take the ramp",onto:"onto",exit:"exit"},
+ ml:{ph:"എവിടേക്കാണ്?",start:"തുടങ്ങുക",demo:"ഡെമോ ഡ്രൈവ്",end:"നിർത്തുക",min:"മിനിറ്റ്",arr:"എത്തുന്നത്",kmh:"mph",then:"പിന്നെ",
+   noRes:"സ്ഥലം കണ്ടെത്തിയില്ല",noGps:"ലൊക്കേഷൻ കിട്ടുന്നില്ല. ലൊക്കേഷൻ അനുവദിക്കുക, അല്ലെങ്കിൽ ഡെമോ ഡ്രൈവ് നോക്കുക.",routeErr:"വഴി കണ്ടെത്താനായില്ല",
+   down:"ഇപ്പോൾ നാവിഗേഷൻ ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",fallback:"പ്രധാന റൂട്ട് സെർവർ തിരക്കിലാണ് – ബാക്കപ്പ് സെർവർ ഉപയോഗിക്കുന്നു",gpsWeak:"GPS ദുർബലം",offline:"ഇന്റർനെറ്റ് ഇല്ല – മാപ്പും റൂട്ട് അപ്ഡേറ്റുകളും ലഭ്യമല്ല",srvDown:"റൂട്ട് സെർവറിലേക്ക് കണക്ഷൻ ഇല്ല – റീറൂട്ടിംഗ് ലഭ്യമല്ല",offRoute:"നിങ്ങൾ റൂട്ടിന് പുറത്താണ്. റീറൂട്ടിംഗിന് ഇന്റർനെറ്റ് കണക്ഷൻ വേണം.",saving:"ഓഫ്‌ലൈൻ ഉപയോഗത്തിനായി റൂട്ടിലെ മാപ്പ് സേവ് ചെയ്യുന്നു",saved:"റൂട്ടിലെ മാപ്പ് ഓഫ്‌ലൈനായി സേവ് ചെയ്തു",resume:"സേവ് ചെയ്ത റൂട്ട് തിരികെ കിട്ടി – തുടരാൻ തുടങ്ങുക അമർത്തുക",keep:"ഓഫ്‌ലൈൻ – സേവ് ചെയ്ത അതേ റൂട്ടിൽ തുടരുന്നു",gpsPause:"GPS സിഗ്നൽ ദുർബലമാണ് – മെച്ചപ്പെടുന്നതുവരെ നിർദ്ദേശങ്ങൾ നിർത്തിവെച്ചു",
+   safety:"സുരക്ഷ: യാത്രക്കാരനായി ഇരുന്ന് മാത്രം ടെസ്റ്റ് ചെയ്യുക. ഓടിക്കുന്ന ആൾ ഫോണിൽ നോക്കരുത്. റോഡിലെ യഥാർത്ഥ ട്രാഫിക് സൈനുകൾ എപ്പോഴും പാലിക്കുക.",
+   arrived:"നിങ്ങൾ എത്തിച്ചേർന്നു",reroute:"വഴി വീണ്ടും കണക്കാക്കുന്നു…",lang:"മല | EN",
+   depart:"യാത്ര തുടങ്ങുക",arrive:"ലക്ഷ്യസ്ഥാനത്ത് എത്തുക",straight:"നേരെ പോകുക","slight right":"ചെറുതായി വലത്തേക്ക്","right":"വലത്തേക്ക് തിരിയുക","sharp right":"കുത്തനെ വലത്തേക്ക്",
+   "slight left":"ചെറുതായി ഇടത്തേക്ക്","left":"ഇടത്തേക്ക് തിരിയുക","sharp left":"കുത്തനെ ഇടത്തേക്ക്",uturn:"യു-ടേൺ എടുക്കുക",roundabout:"റൗണ്ട്എബൗട്ടിൽ എക്സിറ്റ്",merge:"ചേരുക",fork:"തുടരുക",ramp:"റാമ്പ് എടുക്കുക",onto:"",exit:"എക്സിറ്റ്"}
+};
+let lang=(()=>{try{return localStorage.getItem('mr_lang')||'en'}catch(e){return 'en'}})();
+const t=k=>T[lang][k]??T.en[k]??k;
+const $=id=>document.getElementById(id);
+
+/* ---------- map ---------- */
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',
+  center:[0.9,51.89],zoom:13,pitch:55,attributionControl:{compact:true}});
+let pitched=true;
+
+map.on('load',()=>{
+  // 3D buildings, light grey like the reference
+  const src=Object.keys(map.getStyle().sources).find(s=>map.getStyle().sources[s].type==='vector');
+  if(!map.getLayer('bld3d')) map.addLayer({id:'bld3d',type:'fill-extrusion',source:src,'source-layer':'building',minzoom:14,
+    paint:{'fill-extrusion-color':'#e4e7ec','fill-extrusion-height':['coalesce',['get','render_height'],8],
+    'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.85}});
+  map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#0f2f99','line-width':['interpolate',['exponential',2],['zoom'],12,8,18,70],'line-opacity':.9}});
+  map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#3f7cff','line-width':['interpolate',['exponential',2],['zoom'],12,5,18,55],'line-opacity':.85}});
+  locateOnce();
+});
+
+/* car marker: red arrow like the demo */
+const carEl=document.createElement('div');
+carEl.innerHTML='<svg width="44" height="44" viewBox="-24 -28 48 52"><ellipse cx="0" cy="20" rx="18" ry="5" fill="#000" opacity=".25"/><path d="M0,-24 L20,18 L0,9 L-20,18 Z" fill="#e22d2d" stroke="#fff" stroke-width="3"/></svg>';
+const car=new maplibregl.Marker({element:carEl,rotationAlignment:'map',pitchAlignment:'map'});
+const destMarker=new maplibregl.Marker({color:'#1d4fe0'});
+
+/* ---------- state ---------- */
+let srvOk=true,gpsBad=false,lastReroute=0,offlineOff=false;
+let here=null, dest=null, route=null, steps=[], stepIdx=0, navOn=false, demoTimer=null, watchId=null, voice=true, lastSpoken=-1, offCount=0, coordsLine=[], maxspeeds=[];
+
+function toast(msg,ms=2500){const e=$('toast');e.textContent=msg;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms)}
+
+/* ---------- language ---------- */
+function applyLang(){
+  document.documentElement.lang=lang==='ml'?'ml':'en';
+  $('lang').textContent=t('lang');$('q').placeholder=t('ph');
+  $('start').textContent=t('start');$('demo').textContent=t('demo');$('end').textContent=t('end');
+  $('spdU').textContent=t('kmh');
+  if(typeof updateWarn==='function')updateWarn();
+  if(route) {showEta(route.duration,route.distance); if(navOn) showStep();}
+}
+$('lang').onclick=()=>{lang=lang==='en'?'ml':'en';try{localStorage.setItem('mr_lang',lang)}catch(e){}applyLang()};
+applyLang();
+
+/* ---------- location ---------- */
+function locateOnce(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    here=[p.coords.longitude,p.coords.latitude];car.setLngLat(here).addTo(map);map.jumpTo({center:here,zoom:15});
+  },()=>{},{enableHighAccuracy:true,timeout:10000});
+}
+$('bme').onclick=()=>{if(here)map.easeTo({center:here,zoom:17});else locateOnce()};
+$('b3d').onclick=()=>{pitched=!pitched;map.easeTo({pitch:pitched?60:0});$('b3d').textContent=pitched?'2D':'3D'};
+$('bvoice').onclick=()=>{voice=!voice;$('bvoice').textContent=voice?'🔊':'🔇'};
+
+/* ---------- search (Nominatim, free) ---------- */
+$('search').onsubmit=async e=>{
+  e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  const near=here?`&viewbox=${here[0]-1},${here[1]+1},${here[0]+1},${here[1]-1}`:'';
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=${lang},en${near}&q=${encodeURIComponent(q)}`);
+    const js=await r.json();const box=$('results');box.innerHTML='';
+    if(!js.length){toast(t('noRes'));box.style.display='none';return}
+    js.forEach(p=>{const d=document.createElement('div');d.textContent=p.display_name;d.onclick=()=>{box.style.display='none';pickDest([+p.lon,+p.lat])};box.appendChild(d)});
+    box.style.display='block';
+  }catch(err){toast(t('noRes'))}
+};
+
+/* ---------- routing (OSRM, free) ---------- */
+/* decode Valhalla/OSRM encoded polyline (precision 6) to [[lon,lat],...] */
+function decodePoly(str,prec=6){
+  let i=0,lat=0,lon=0;const out=[],f=10**prec;
+  while(i<str.length){
+    for(const k of [0,1]){let b,shift=0,res=0;
+      do{b=str.charCodeAt(i++)-63;res|=(b&0x1f)<<shift;shift+=5}while(b>=0x20);
+      const d=(res&1)?~(res>>1):(res>>1);if(k===0)lat+=d;else lon+=d}
+    out.push([lon/f,lat/f]);
+  }
+  return out;
+}
+async function fetchJSON(url,ms=12000){
+  const c=new AbortController();const tm=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
+  finally{clearTimeout(tm)}
+}
+/* try Valhalla first; if it is down/slow/limited, try the OSRM backup; if both fail -> 'down' */
+async function getRoute(from,to){
+  if(VALHALLA_URL){
+    try{return await routeValhalla(from,to)}
+    catch(e){toast(t('fallback'),3000)}
+  }
+  try{return await routeOSRM(from,to)}
+  catch(e){const err=new Error('down');err.down=true;throw err}
+}
+async function routeValhalla(from,to){
+  {
+    // Valhalla, asked to answer in OSRM format so lanes and steps work the same way
+    const body={locations:[{lon:from[0],lat:from[1]},{lon:to[0],lat:to[1]}],costing:"auto",
+      units:"miles",format:"osrm",directions_options:{language:"en-GB"}};
+    const js=await fetchJSON(VALHALLA_URL.replace(/\/$/,'')+'/route?json='+encodeURIComponent(JSON.stringify(body)));
+    if(!js.routes||!js.routes.length) throw new Error('no route');
+    const rt=js.routes[0];
+    if(typeof rt.geometry==='string') rt.geometry={type:'LineString',coordinates:decodePoly(rt.geometry,6)};
+    return rt;
+  }
+}
+async function routeOSRM(from,to){
+  const u=`https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true&annotations=maxspeed`;
+  const js=await fetchJSON(u);
+  if(js.code!=='Ok'||!js.routes.length) throw new Error('no route');
+  return js.routes[0];
+}
+async function pickDest(d){
+  dest=d;destMarker.setLngLat(d).addTo(map);
+  const from=here||map.getCenter().toArray();
+  if(!here){here=from;car.setLngLat(here).addTo(map)}
+  try{setRoute(await getRoute(from,d));
+    const b=new maplibregl.LngLatBounds();coordsLine.forEach(c=>b.extend(c));map.fitBounds(b,{padding:80,pitch:0});
+    $('eta').style.display='grid';
+  }catch(e){if(e.down){srvOk=false;updateWarn()}toast(e.down?t('down'):t('routeErr'),5000)}
+}
+function setRoute(r){
+  dbSet('mr_route',{r,dest,t:Date.now()});
+  setTimeout(()=>prefetchTiles(r.geometry.coordinates),500);
+  route=r;coordsLine=r.geometry.coordinates;
+  steps=r.legs[0].steps;stepIdx=0;lastSpoken=-1;
+  maxspeeds=(r.legs[0].annotation&&r.legs[0].annotation.maxspeed)||[];
+  map.getSource('route').setData({type:'Feature',geometry:r.geometry});
+  showEta(r.duration,r.distance);
+}
+function showEta(sec,m){
+  const a=new Date(Date.now()+sec*1000);
+  $('eTime').textContent=`${a.getHours()}:${String(a.getMinutes()).padStart(2,'0')}`;
+  $('eInfo').textContent=`${Math.round(sec/60)} ${t('min')} · ${(m/1609.344).toFixed(1)} mi`;
+}
+
+/* ---------- instructions ---------- */
+const ARROW={straight:'↑','slight right':'↗',right:'↱','sharp right':'↱','slight left':'↖',left:'↰','sharp left':'↰',uturn:'↶'};
+function stepText(s){
+  const m=s.maneuver,mod=m.modifier||'straight',name=s.name||s.ref||'';
+  let txt;
+  if(m.type==='arrive') txt=t('arrive');
+  else if(m.type==='depart') txt=t('depart')+(name?` – ${name}`:'');
+  else if(m.type==='roundabout'||m.type==='rotary') txt=`${t('roundabout')} ${m.exit||''}`+(name?` – ${name}`:'');
+  else if(m.type==='on ramp'||m.type==='off ramp') txt=t('ramp')+(name?` – ${name}`:'');
+  else txt=t(mod)+(name?(lang==='en'?` ${t('onto')} ${name}`:` – ${name}`):'');
+  return txt;
+}
+function arrowFor(s){const m=s.maneuver;if(m.type==='arrive')return'◉';if(m.type==='roundabout'||m.type==='rotary')return'⟳';return ARROW[m.modifier]||'↑'}
+function fmtDist(m){            // UK style: yards for short distances, miles beyond
+  const yd=m*1.09361, mi=m/1609.344;
+  if(yd<440) return (yd<50?Math.max(10,Math.round(yd/5)*5):Math.round(yd/10)*10)+' yd';
+  return (mi<10?mi.toFixed(1):Math.round(mi))+' mi';
+}
+
+function showStep(distToNext){
+  const s=steps[stepIdx+1]||steps[stepIdx];
+  $('gArrow').textContent=arrowFor(s);
+  $('gText').textContent=stepText(s);
+  $('gDist').textContent=fmtDist(distToNext??steps[stepIdx].distance);
+  // lane guidance from OSM turn:lanes, when available
+  const ints=s.intersections||[],lanesData=ints[0]&&ints[0].lanes;
+  const L=$('lanes');
+  if(lanesData&&lanesData.length){
+    const sym={left:'↰','slight left':'↖','sharp left':'↰',straight:'↑',right:'↱','slight right':'↗','sharp right':'↱',uturn:'↶',none:'↑'};
+    L.innerHTML=lanesData.map(l=>`<span class="${l.valid?'on':''}">${sym[l.indications[0]]||'↑'}</span>`).join('');L.style.display='flex';
+  }else L.style.display='none';
+  const n=steps[stepIdx+2];
+  if(n){$('gNext').textContent=`${t('then')}: ${stepText(n)}`;$('gNext').style.display='block'}else $('gNext').style.display='none';
+}
+function speak(txt){
+  if(!voice||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(txt);u.lang=lang==='ml'?'ml-IN':'en-GB';
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+
+/* ---------- geometry helpers ---------- */
+const R=6371000,rad=x=>x*Math.PI/180;
+function dist(a,b){const dLat=rad(b[1]-a[1]),dLon=rad(b[0]-a[0]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));return (Math.atan2(y,x)*180/Math.PI+360)%360}
+function nearestIdx(p){let bi=0,bd=1e12;for(let i=0;i<coordsLine.length;i++){const d=dist(p,coordsLine[i]);if(d<bd){bd=d;bi=i}}return[bi,bd]}
+
+/* ---------- navigation update (shared by GPS and demo) ---------- */
+let lastPos=null;
+function onPosition(p,speedMs,heading){
+  here=p;car.setLngLat(p).addTo(map);
+  if(heading==null&&lastPos&&dist(lastPos,p)>2) heading=bearing(lastPos,p);
+  lastPos=p;
+  if(heading!=null) car.setRotation(heading);
+  const mph=Math.round((speedMs||0)*2.23694);$('spd').textContent=mph;
+  // speed limit from OSM via OSRM
+  const [ni,offBy]=nearestIdx(p);
+  const ms=maxspeeds[Math.min(ni,maxspeeds.length-1)];
+  if(ms&&!ms.none&&!ms.unknown&&ms.speed){const lim=ms.unit==='mph'?ms.speed:Math.round(ms.speed/1.609/5)*5;
+    $('limit').textContent=lim;$('limit').style.display='flex';$('speed').classList.toggle('over',mph>lim+1)}
+  else{$('limit').style.display='none';$('speed').classList.remove('over')}
+  if(gpsBad&&!demoTimer){
+    // weak GPS: no driving instructions at all, on screen or by voice
+    $('gArrow').textContent='⚠';$('gDist').textContent='';$('gText').textContent=t('gpsPause');
+    $('lanes').style.display='none';$('gNext').style.display='none';
+    if(window.speechSynthesis)speechSynthesis.cancel();lastSpoken=-3;
+    map.easeTo({center:p,duration:900});return}
+  if(lastSpoken===-3) lastSpoken=-1;
+  // off the route while offline / server down: keep the same route and guide back to it
+  const canReroute=navigator.onLine&&srvOk;
+  offlineOff=offBy>60&&!demoTimer&&!canReroute;
+  if(offlineOff){
+    // no guessing a new way while offline: only warn
+    $('gArrow').textContent='⚠';$('gDist').textContent=fmtDist(offBy);$('gText').textContent=t('offRoute');
+    $('lanes').style.display='none';$('gNext').style.display='none';updateWarn();
+    if(lastSpoken!==-2){lastSpoken=-2;speak(t('offRoute'))}
+    map.easeTo({center:p,bearing:heading??map.getBearing(),pitch:pitched?65:0,zoom:17,duration:900});
+    return;
+  }
+  updateWarn();
+  if(lastSpoken===-2) lastSpoken=-1;
+  // which step are we on
+  while(stepIdx<steps.length-1){
+    const nextMan=steps[stepIdx+1].maneuver.location;
+    if(dist(p,nextMan)<20) stepIdx++; else break;
+  }
+  const nextLoc=(steps[stepIdx+1]||steps[stepIdx]).maneuver.location;
+  const dNext=dist(p,nextLoc);
+  showStep(dNext);
+  if(lastSpoken!==stepIdx&&dNext<300){lastSpoken=stepIdx;speak(stepText(steps[stepIdx+1]||steps[stepIdx]))}
+  // remaining distance/time (approx.)
+  let rem=0;for(let i=ni;i<coordsLine.length-1;i++)rem+=dist(coordsLine[i],coordsLine[i+1]);
+  showEta(route.duration*(rem/route.distance),rem);
+  map.easeTo({center:p,bearing:heading??map.getBearing(),pitch:pitched?65:0,zoom:18,offset:[0,map.getContainer().clientHeight*0.25],duration:900});
+  if(dist(p,dest)<25){endNav();toast(t('arrived'),4000);speak(t('arrived'));return}
+  // off route? recalc
+  if(offBy>60&&!demoTimer&&navigator.onLine){if(++offCount>3&&Date.now()-lastReroute>10000){offCount=0;lastReroute=Date.now();toast(t('reroute'));getRoute(p,dest).then(r=>{srvOk=true;updateWarn();setRoute(r)}).catch(()=>{srvOk=false;updateWarn();toast(t('down'),5000)})}}else offCount=0;
+}
+
+/* ---------- connection & server watch (works without anyone's help) ---------- */
+function updateWarn(){
+  const w=$('warn');let msg='',amber=false;
+  if(navOn&&offlineOff) msg=t('offRoute');
+  else if(!navigator.onLine) msg=navOn?t('offline')+' · '+t('keep'):t('offline');
+  else if(!srvOk) msg=navOn?t('srvDown')+' · '+t('keep'):t('srvDown');
+  else if(navOn&&gpsBad){msg=t('gpsPause');amber=true}
+  w.textContent=msg;w.className=amber?'amber':'';w.style.display=msg?'block':'none';document.body.classList.toggle('warned',!!msg);
+}
+async function checkServer(){
+  if(!navigator.onLine){updateWarn();return}
+  let ok=false;
+  if(VALHALLA_URL){try{await fetchJSON(VALHALLA_URL.replace(/\/$/,'')+'/status',8000);ok=true}catch(e){}}
+  if(!ok){try{const j=await fetchJSON('https://router.project-osrm.org/nearest/v1/driving/0.9,51.89',8000);ok=j.code==='Ok'}catch(e){}}
+  srvOk=ok;updateWarn();
+}
+window.addEventListener('online',()=>{updateWarn();checkServer().then(()=>{if(navOn&&here&&dest&&srvOk){const[,off]=nearestIdx(here);if(off>60){lastReroute=Date.now();toast(t('reroute'));getRoute(here,dest).then(setRoute).catch(()=>{})}}})});
+window.addEventListener('offline',updateWarn);
+checkServer();setInterval(checkServer,120000);
+function showAcc(a){const e=$('acc');if(a==null){e.textContent='';return}const w=a>30;gpsBad=a>=50;e.className=w?'weak':'';updateWarn();e.textContent=(w?t('gpsWeak')+' ':'GPS ')+'±'+Math.round(a)+' m'}
+function startNav(){
+  if(!route)return;navOn=true;document.body.classList.add('nav');
+  $('start').style.display=$('demo').style.display='none';$('end').style.display='block';$('speed').style.display='block';
+  showStep();toast(t('safety'),6000);speak(stepText(steps[1]||steps[0]));
+}
+$('start').onclick=()=>{
+  if(!navigator.geolocation){toast(t('noGps'),4000);return}
+  startNav();
+  watchId=navigator.geolocation.watchPosition(pos=>{const c=pos.coords;showAcc(c.accuracy);onPosition([c.longitude,c.latitude],c.speed,(c.heading!=null&&!isNaN(c.heading)&&c.speed>1)?c.heading:null)},
+    ()=>toast(t('noGps'),4000),{enableHighAccuracy:true,maximumAge:1000});
+};
+/* demo drive: moves along the route at ~31 mph */
+$('demo').onclick=()=>{
+  startNav();let i=0,frac=0;const v=14;//m/s
+  demoTimer=setInterval(()=>{
+    let move=v;
+    while(move>0&&i<coordsLine.length-1){
+      const seg=dist(coordsLine[i],coordsLine[i+1]),left=seg*(1-frac);
+      if(move<left){frac+=move/seg;move=0}else{move-=left;i++;frac=0}
+    }
+    if(i>=coordsLine.length-1){onPosition(coordsLine[coordsLine.length-1],0);return}
+    const a=coordsLine[i],b=coordsLine[i+1];
+    onPosition([a[0]+(b[0]-a[0])*frac,a[1]+(b[1]-a[1])*frac],v,bearing(a,b));
+  },1000);
+};
+function endNav(){
+  navOn=false;gpsBad=false;offlineOff=false;dbSet('mr_route',undefined);document.body.classList.remove('nav');clearInterval(demoTimer);demoTimer=null;
+  if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;
+  $('start').style.display=$('demo').style.display='block';$('end').style.display='none';
+  $('speed').style.display=$('limit').style.display='none';updateWarn();
+  map.easeTo({pitch:pitched?55:0,bearing:0,zoom:14,offset:[0,0]});
+}
+$('end').onclick=endNav;
+$('results').style.display='none';
+
+/* ---------- permanent route storage (IndexedDB, localStorage only as backup) ---------- */
+function idb(){return new Promise((ok,no)=>{try{const q=indexedDB.open('myroute',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}})}
+async function dbSet(k,v){try{const d=await idb();await new Promise((ok,no)=>{const x=d.transaction('kv','readwrite');
+  v===undefined?x.objectStore('kv').delete(k):x.objectStore('kv').put(v,k);x.oncomplete=ok;x.onerror=()=>no(x.error)})}
+  catch(e){try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(_){}}}
+async function dbGet(k){try{const d=await idb();return await new Promise((ok,no)=>{const q=d.transaction('kv').objectStore('kv').get(k);
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+  catch(e){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(_){return null}}}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+
+/* ---------- offline map: save tiles along the route ---------- */
+function lonlat2tile(lon,lat,z){const n=2**z,x=Math.floor((lon+180)/360*n),
+  y=Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n);return[x,y]}
+let prefetching=false;
+async function prefetchTiles(coords){
+  if(prefetching||!navigator.onLine||!('caches' in window))return;
+  const src=Object.keys(map.getStyle().sources).find(k=>map.getStyle().sources[k].type==='vector');
+  const s=src&&map.getSource(src);const tpl=s&&s.tiles&&s.tiles[0];
+  if(!tpl)return;
+  const set=new Set();
+  for(const z of [12,13,14,15,16]){
+    const pad=z<=14?1:0;
+    for(let i=0;i<coords.length;i++){
+      const[x,y]=lonlat2tile(coords[i][0],coords[i][1],z);
+      for(let dx=-pad;dx<=pad;dx++)for(let dy=-pad;dy<=pad;dy++)set.add(tpl.replace('{z}',z).replace('{x}',x+dx).replace('{y}',y+dy));
+    }
+  }
+  const urls=[...set].slice(0,1500);   // cap, to stay polite to the free tile server
+  prefetching=true;const cache=await caches.open('mr-map-v1');let done=0;
+  toast(t('saving')+' 0%',2000);
+  for(let i=0;i<urls.length;i+=6){
+    await Promise.all(urls.slice(i,i+6).map(async u=>{try{if(!(await cache.match(u))){const r=await fetch(u);if(r.ok)await cache.put(u,r)}}catch(e){}done++}));
+    if(i%60===0)toast(t('saving')+' '+Math.round(done/urls.length*100)+'%',2000);
+    if(!navigator.onLine)break;
+  }
+  prefetching=false;toast(t('saved'),2500);
+}
+
+/* ---------- restore a saved route after the app was closed ---------- */
+map.on('load',async()=>{
+  try{const sv=await dbGet('mr_route');
+    if(sv&&sv.r&&Date.now()-sv.t<12*3600*1000){dest=sv.dest;destMarker.setLngLat(dest).addTo(map);
+      setTimeout(()=>{setRoute(sv.r);$('eta').style.display='grid';toast(t('resume'),4000)},300)}}catch(e){}
+});
+
+/* ---------- service worker (works on the https GitHub Pages link) ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
